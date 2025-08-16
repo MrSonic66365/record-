@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html>
+
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บันทึกหวยลูกค้า</title>
+
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; }
+    input, button { margin: 5px; padding: 5px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { border: 1px solid #ccc; padding: 8px; text-align: center; }
+    th { background: #f2f2f2; }
+    .duplicate { color: #fff; font-weight: bold; }
+    #duplicatesBox { margin-top: 20px; padding: 10px; border: 2px solid #333; background: #fafafa; }
+  </style>
+
+  
+</head>
+<body>
+  <h2>📒 บันทึกหวยลูกค้า</h2>
+
+  <label>ชื่อลูกค้า: <input type="text" id="customer"></label>
+  <label>เลข: <input type="text" id="number" maxlength="2"></label>
+  <label>จำนวนเงิน: <input type="number" id="amount"></label>
+  <button onclick="addLotto()">บันทึก</button>
+  <button onclick="exportExcel()">Export Excel</button>
+  <button onclick="clearAll()">ลบทั้งหมด</button>
+
+  <table id="lottoTable">
+    <thead>
+      <tr>
+        <th>ลำดับ</th>
+        <th>ชื่อลูกค้า</th>
+        <th>เลข</th>
+        <th>จำนวนเงิน</th>
+        <th>วันที่-เวลา</th>
+        <th>ลบ</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <h3>🔁 เลขที่ซ้ำ</h3>
+  <div id="duplicatesBox">ยังไม่มีเลขซ้ำ</div>
+
+  <!-- SheetJS -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+  <script>
+    let lottoData = JSON.parse(localStorage.getItem("lottoData")) || [];
+
+    function addLotto() {
+      const customer = document.getElementById("customer").value.trim();
+      const number = document.getElementById("number").value.trim();
+      const amount = parseFloat(document.getElementById("amount").value);
+
+      if (!customer || !number || isNaN(amount)) {
+        alert("กรุณากรอกข้อมูลให้ครบ");
+        return;
+      }
+
+      const date = new Date().toLocaleString("th-TH");
+      lottoData.push({ customer, number, amount, date });
+      localStorage.setItem("lottoData", JSON.stringify(lottoData));
+      renderTable();
+    }
+
+    function renderTable() {
+      const tbody = document.querySelector("#lottoTable tbody");
+      tbody.innerHTML = "";
+
+      lottoData.forEach((item, index) => {
+        const row = tbody.insertRow();
+        row.insertCell().innerText = index + 1;
+        row.insertCell().innerText = item.customer;
+        row.insertCell().innerText = item.number;
+        row.insertCell().innerText = item.amount;
+        row.insertCell().innerText = item.date;
+
+        const delBtn = document.createElement("button");
+        delBtn.innerText = "ลบ";
+        delBtn.onclick = () => {
+          lottoData.splice(index, 1);
+          localStorage.setItem("lottoData", JSON.stringify(lottoData));
+          renderTable();
+        };
+        row.insertCell().appendChild(delBtn);
+      });
+
+      highlightDuplicates();
+    }
+
+    function highlightDuplicates() {
+      const counts = {};
+      lottoData.forEach(item => {
+        counts[item.number] = (counts[item.number] || 0) + item.amount;
+      });
+
+      // ไฮไลท์เลขซ้ำ
+      const tbody = document.querySelector("#lottoTable tbody");
+      [...tbody.rows].forEach(row => {
+        const num = row.cells[2].innerText;
+        if (lottoData.filter(i => i.number === num).length > 1) {
+          row.classList.add("duplicate");
+          row.style.background = stringToColor(num);
+        } else {
+          row.classList.remove("duplicate");
+          row.style.background = "";
+        }
+      });
+
+      // โชว์กล่องเลขซ้ำ
+      const dupBox = document.getElementById("duplicatesBox");
+      const duplicates = Object.entries(counts).filter(([num, total]) =>
+        lottoData.filter(i => i.number === num).length > 1
+      );
+
+      if (duplicates.length === 0) {
+        dupBox.innerHTML = "ยังไม่มีเลขซ้ำ";
+      } else {
+        dupBox.innerHTML = "<ul>" + duplicates.map(
+          ([num, total]) => `<li style="color:${stringToColor(num)}">เลข ${num} รวม ${total} บาท</li>`
+        ).join("") + "</ul>";
+      }
+    }
+
+    function stringToColor(str) {
+      let hash = 0;
+      for (let i = 0; i < str.length; i++) {
+        hash = str.charCodeAt(i) + ((hash << 5) - hash);
+      }
+      let color = "#";
+      for (let i = 0; i < 3; i++) {
+        const value = (hash >> (i * 8)) & 0xFF;
+        color += ("00" + value.toString(16)).substr(-2);
+      }
+      return color;
+    }
+
+    function exportExcel() {
+      const ws = XLSX.utils.json_to_sheet(lottoData.map((item, index) => ({
+        "ลำดับ": index + 1,
+        "ชื่อลูกค้า": item.customer,
+        "เลข": item.number,
+        "จำนวนเงิน": item.amount,
+        "วันที่-เวลา": item.date
+      })));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "บันทึกหวย");
+      XLSX.writeFile(wb, "บันทึกหวย.xlsx");
+    }
+
+    function clearAll() {
+      if (confirm("ต้องการลบทั้งหมด?")) {
+        lottoData = [];
+        localStorage.removeItem("lottoData");
+        renderTable();
+      }
+    }
+
+    renderTable();
+  </script>
+</body>
+</html>
